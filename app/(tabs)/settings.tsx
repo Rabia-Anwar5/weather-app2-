@@ -1,34 +1,36 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
-import { useTheme } from '../../constants/ThemeContext';
+import { Modal, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useAppLocation } from '../../constants/LocationContext';
+import { CALCULATION_METHODS, storage, STORAGE_KEYS } from '../../constants/storage';
 import { Colors } from '../../constants/theme';
+import { useTheme } from '../../constants/ThemeContext';
 
 type AppTheme = typeof Colors.light;
 
 export default function SettingsScreen() {
   const { theme, isDarkMode, toggleTheme } = useTheme();
+  const { location, tempUnit, setTempUnit, language, setLanguage, t, calculationMethod, setCalculationMethod } = useAppLocation();
   const styles = createStyles(theme);
 
   // Layout notification states matching the mockup controls
   const [prayerNotif, setPrayerNotif] = useState(true);
-  const [weatherNotif, setWeatherNotif] = useState(false);
-  const [tempUnit, setTempUnit] = useState<'C' | 'F'>('F'); // Design defaults to Fahrenheit highlighted
-  const [selectedLanguage, setSelectedLanguage] = useState('English');
+  const [iqamahReminders, setIqamahReminders] = useState(false);
+  const [methodModalVisible, setMethodModalVisible] = useState(false);
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Settings</Text>
+        <Text style={styles.headerTitle}>{t('Settings')}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
         {/* SECTION 1: PRAYER SETTINGS */}
-        <Text style={styles.sectionTitle}>Prayer</Text>
+        <Text style={styles.sectionTitle}>{t('Prayer')}</Text>
         <View style={styles.cardGroup}>
           <View style={styles.settingRow}>
-            <Text style={styles.rowText}>Prayer Notifications</Text>
+            <Text style={styles.rowText}>{t('Prayer Notifications')}</Text>
             <Switch 
               value={prayerNotif} 
               onValueChange={setPrayerNotif}
@@ -36,35 +38,32 @@ export default function SettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
-          <View style={[styles.settingRow, styles.noBorder]}>
-            <Text style={styles.rowText}>Iqamah Reminders</Text>
+          <View style={styles.settingRow}>
+            <Text style={styles.rowText}>{t('Iqamah Reminders')}</Text>
             <Switch 
-              value={weatherNotif} 
-              onValueChange={setWeatherNotif}
+              value={iqamahReminders} 
+              onValueChange={setIqamahReminders}
               trackColor={{ true: theme.tabIconSelected, false: theme.border }}
               thumbColor="#FFFFFF"
             />
           </View>
-        </View>
-
-        {/* SECTION 2: WEATHER CONFIG */}
-        <Text style={styles.sectionTitle}>Weather</Text>
-        <View style={styles.cardGroup}>
-          <TouchableOpacity style={[styles.settingRow, styles.noBorder, styles.interactiveRow]}>
-            <View>
-              <Text style={styles.rowText}>Calculation Method</Text>
-              <Text style={styles.subText}>University of Islamic Sciences, Karachi</Text>
+          <TouchableOpacity 
+            style={[styles.settingRow, styles.noBorder, styles.interactiveRow]} 
+            onPress={() => setMethodModalVisible(true)}
+          >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.rowText}>{t('Calculation Method')}</Text>
+              <Text style={styles.subText}>{t(calculationMethod?.name || 'University of Islamic Sciences, Karachi')}</Text>
             </View>
             <MaterialCommunityIcons name="chevron-down" size={20} color={theme.tabIconDefault} />
           </TouchableOpacity>
         </View>
 
-        {/* SECTION 3: SYSTEM PREFERENCES */}
-        <Text style={styles.sectionTitle}>System</Text>
+        {/* SECTION 2: WEATHER CONFIG */}
+        <Text style={styles.sectionTitle}>{t('Weather')}</Text>
         <View style={styles.cardGroup}>
-          <View style={styles.settingRow}>
-            <Text style={styles.rowText}>Temperature Unit</Text>
-            {/* Custom C/F Selector segment matching mockup style */}
+          <View style={[styles.settingRow, styles.noBorder]}>
+            <Text style={styles.rowText}>{t('Temperature Unit')}</Text>
             <View style={styles.segmentedControl}>
               <TouchableOpacity 
                 style={[styles.segmentBtn, tempUnit === 'C' && styles.segmentActive]} 
@@ -80,39 +79,105 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
           </View>
+        </View>
+
+        {/* SECTION 3: SYSTEM PREFERENCES */}
+        <Text style={styles.sectionTitle}>{t('System')}</Text>
+        <View style={styles.cardGroup}>
 
           <View style={styles.settingRow}>
-            <Text style={styles.rowText}>Display Theme Mode</Text>
-            <Switch 
-              value={isDarkMode} 
-              onValueChange={toggleTheme}
-              trackColor={{ true: theme.tabIconSelected, false: theme.border }}
-              thumbColor="#FFFFFF"
-            />
+            <Text style={styles.rowText}>{t('Display Theme Mode')}</Text>
+            <View style={styles.segmentedControl}>
+              <TouchableOpacity 
+                style={[styles.segmentBtn, !isDarkMode && styles.segmentActive]} 
+                onPress={() => isDarkMode && toggleTheme()}
+              >
+                <Text style={[styles.segmentText, !isDarkMode && styles.segmentTextActive]}>{t('Light')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.segmentBtn, isDarkMode && styles.segmentActive]} 
+                onPress={() => !isDarkMode && toggleTheme()}
+              >
+                <Text style={[styles.segmentText, isDarkMode && styles.segmentTextActive]}>{t('Dark')}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <TouchableOpacity style={[styles.settingRow, styles.noBorder, styles.interactiveRow]}>
-            <Text style={styles.rowText}>Language</Text>
-            <View style={styles.rightSelectorInline}>
-              <Text style={styles.selectorValueText}>{selectedLanguage}</Text>
-              <MaterialCommunityIcons name="chevron-down" size={18} color={theme.tabIconDefault} />
+          <View style={[styles.settingRow, styles.noBorder]}>
+            <Text style={styles.rowText}>{t('Language')}</Text>
+            <View style={styles.segmentedControl}>
+              <TouchableOpacity 
+                style={[styles.segmentBtn, language === 'English' && styles.segmentActive]} 
+                onPress={() => setLanguage('English')}
+              >
+                <Text style={[styles.segmentText, language === 'English' && styles.segmentTextActive]}>{t('English')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.segmentBtn, language === 'Urdu' && styles.segmentActive]} 
+                onPress={() => setLanguage('Urdu')}
+              >
+                <Text style={[styles.segmentText, language === 'Urdu' && styles.segmentTextActive]}>{t('Urdu')}</Text>
+              </TouchableOpacity>
             </View>
-          </TouchableOpacity>
+          </View>
         </View>
 
         {/* SECTION 4: LOCATION PIN INDICATOR */}
-        <Text style={styles.sectionTitle}>System Location Pin</Text>
+        <Text style={styles.sectionTitle}>{t('System Location Pin')}</Text>
         <View style={[styles.cardGroup, styles.primaryLocationContainer]}>
           <View style={styles.leftInfoBlock}>
             <View style={styles.iconCircleBg}>
               <MaterialCommunityIcons name="map-marker" size={20} color={theme.tabIconSelected} />
             </View>
-            <Text style={styles.locationNameText}>Sialkot</Text>
+            <Text style={styles.locationNameText}>{location?.name || "Sialkot, PK"}</Text>
           </View>
-          <Text style={styles.languageIndicatorTag}>Language</Text>
+          <Text style={styles.languageIndicatorTag}>{t('Pinned')}</Text>
         </View>
 
       </ScrollView>
+
+      {/* METHOD SELECTION MODAL */}
+      <Modal
+        transparent
+        visible={methodModalVisible}
+        animationType="fade"
+        onRequestClose={() => setMethodModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setMethodModalVisible(false)}
+        >
+          <View style={styles.modalContainer} onStartShouldSetResponder={() => true}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('Calculation Method')}</Text>
+              <TouchableOpacity onPress={() => setMethodModalVisible(false)} hitSlop={10}>
+                <MaterialCommunityIcons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            {CALCULATION_METHODS.map((method) => (
+              <TouchableOpacity
+                key={method.id}
+                style={[
+                  styles.modalOption,
+                  calculationMethod?.id === method.id && styles.modalOptionActive,
+                ]}
+                onPress={() => {
+                  setCalculationMethod(method);
+                  setMethodModalVisible(false);
+                }}
+              >
+                <Text style={[styles.modalOptionText, calculationMethod?.id === method.id && styles.modalOptionTextActive]}>
+                  {t(method.name)}
+                </Text>
+                {calculationMethod?.id === method.id && (
+                  <MaterialCommunityIcons name="check-circle" size={20} color={theme.tabIconSelected} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -245,5 +310,61 @@ const createStyles = (theme: AppTheme) => StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
-  }
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContainer: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: theme.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 15,
+    elevation: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.text,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 6,
+  },
+  modalOptionActive: {
+    backgroundColor: theme.cardBg === '#FFFFFF' ? '#EBF8FF' : '#14223A',
+  },
+  modalOptionText: {
+    fontSize: 15,
+    color: theme.text,
+    fontWeight: '500',
+  },
+  modalOptionTextActive: {
+    color: theme.tabIconSelected,
+    fontWeight: '700',
+  },
 });

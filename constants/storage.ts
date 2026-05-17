@@ -63,6 +63,9 @@ export const storage = ApplicationStorageEngine.getInstance();
 export const STORAGE_KEYS = {
   SAVED_LOCATION: 'user_saved_location',
   SEARCH_HISTORY: 'user_search_history',
+  TEMP_UNIT: 'user_temp_unit',
+  LANGUAGE: 'user_language',
+  CALCULATION_METHOD: 'user_calculation_method',
 };
 
 export const DEFAULT_LOCATION = {
@@ -70,3 +73,16 @@ export const DEFAULT_LOCATION = {
   latitude: 32.4945,
   longitude: 74.5229,
 };
+
+export interface CalculationMethod {
+  id: number;
+  name: string;
+}
+
+export const CALCULATION_METHODS: CalculationMethod[] = [
+  { id: 1, name: 'University of Islamic Sciences, Karachi' },
+  { id: 2, name: 'Islamic Society of North America (ISNA)' },
+  { id: 3, name: 'Muslim World League (MWL)' },
+  { id: 4, name: 'Umm Al-Qura University, Makkah' },
+  { id: 5, name: 'Egyptian General Authority of Survey' },
+];

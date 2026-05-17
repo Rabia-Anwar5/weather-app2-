@@ -16,7 +16,7 @@ interface CityResult {
 
 export default function ExploreScreen() {
   const { theme } = useTheme();
-  const { updateManualLocation } = useAppLocation(); 
+  const { updateManualLocation, t } = useAppLocation(); 
   
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<CityResult[]>([]);
@@ -54,11 +54,11 @@ export default function ExploreScreen() {
       if (response.data && response.data.results) {
         setSearchResults(response.data.results);
       } else {
-        setErrorText('No cities found. Try another name!');
+        setErrorText(t('No cities found. Try another name!'));
       }
     } catch (error) {
       console.error("Geocoding Error:", error);
-      setErrorText('Network issue. Could not fetch cities.');
+      setErrorText(t('Network issue. Could not fetch cities.'));
     } finally {
       setSearchLoading(false);
     }
@@ -70,6 +70,13 @@ export default function ExploreScreen() {
     try {
       // 1. Core global coordinates update trigger
       await updateManualLocation(city.latitude, city.longitude, fullCityName);
+      
+      const activeLocation = {
+        name: fullCityName,
+        latitude: city.latitude,
+        longitude: city.longitude,
+      };
+      storage.set(STORAGE_KEYS.SAVED_LOCATION, JSON.stringify(activeLocation));
       
       // 2. Save/Update history stack array safely without duplicates (Max 5 records)
       const updatedHistory = [
@@ -83,7 +90,7 @@ export default function ExploreScreen() {
       // 3. Reset input forms UI layout parameters
       setSearchQuery('');
       setSearchResults([]);
-      Alert.alert("Success", `Location synced to ${fullCityName}!`);
+      Alert.alert(t('Success'), `${t('Location synced to')} ${fullCityName}!`);
     } catch (e) {
       console.error("Sync Error: ", e);
       Alert.alert("Error", "Could not synchronize new city parameters.");
@@ -100,8 +107,8 @@ export default function ExploreScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Explore Cities</Text>
-        <Text style={styles.subtitle}>Search any global region to sync timetables</Text>
+        <Text style={styles.title}>{t('Explore Cities')}</Text>
+        <Text style={styles.subtitle}>{t('Search any global region to sync timetables')}</Text>
       </View>
 
       {/* Input Form Field Container */}
@@ -109,7 +116,7 @@ export default function ExploreScreen() {
         <MaterialCommunityIcons name="magnify" size={22} color={theme.tabIconDefault} style={styles.searchIcon} />
         <TextInput
           style={styles.inputField}
-          placeholder="Search City (e.g., Lahore, London)..."
+          placeholder={t('Search City (e.g., Lahore, London)...')}
           placeholderTextColor={theme.tabIconDefault}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -127,7 +134,7 @@ export default function ExploreScreen() {
       {searchLoading && (
         <View style={styles.centeredState}>
           <ActivityIndicator size="large" color={theme.tabIconSelected} />
-          <Text style={[styles.subtitle, { marginTop: 10 }]}>Searching data matrices...</Text>
+          <Text style={[styles.subtitle, { marginTop: 10 }]}>{t('Searching data matrices...')}</Text>
         </View>
       )}
 
@@ -162,14 +169,13 @@ export default function ExploreScreen() {
               <MaterialCommunityIcons name="chevron-right" size={20} color={theme.tabIconDefault} />
             </TouchableOpacity>
           )}
-          // FIXED: Wrapped into explicit functions to secure native evaluation strings bounds
           ListHeaderComponent={() => {
             if (!isSearching && recentCities.length > 0) {
               return (
                 <View style={styles.historyHeader}>
-                  <Text style={styles.historySectionTitle}>RECENT SEARCHES</Text>
+                  <Text style={styles.historySectionTitle}>{t('RECENT SEARCHES')}</Text>
                   <TouchableOpacity onPress={clearHistory}>
-                    <Text style={styles.clearHistoryBtn}>Clear All</Text>
+                    <Text style={styles.clearHistoryBtn}>{t('Clear All')}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -182,7 +188,7 @@ export default function ExploreScreen() {
                 <View style={styles.centeredState}>
                   <MaterialCommunityIcons name="earth" size={48} color={theme.border} />
                   <Text style={[styles.subtitle, { marginTop: 10, textAlign: 'center' }]}>
-                    Type a city name above. Your recently synced regions will be safely saved right here.
+                    {t('Type a city name above. Your recently synced regions will be safely saved right here.')}
                   </Text>
                 </View>
               );

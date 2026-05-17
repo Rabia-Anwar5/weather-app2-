@@ -3,12 +3,13 @@ import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, View } f
 import { useAppLocation } from '../../constants/LocationContext';
 import { Colors } from '../../constants/theme';
 import { useTheme } from '../../constants/ThemeContext';
+import { formatTime12Hour } from '../../constants/weatherMapping';
 
 type AppTheme = typeof Colors.light;
 
 export default function PrayerScreen() {
   const { theme } = useTheme();
-  const { location, prayerData, loading } = useAppLocation();
+  const { location, prayerData, loading, t, language, calculationMethod } = useAppLocation();
   const styles = createStyles(theme);
   const [activePrayer, setActivePrayer] = useState<string>('');
 
@@ -60,24 +61,24 @@ export default function PrayerScreen() {
 
   // Map elements with fully computed static-to-dynamic states
   const lines = [
-    { name: 'Fajr', arabic: 'فجر', time: timings.Fajr, active: activePrayer === 'Fajr' },
-    { name: 'Dhuhr', arabic: 'ظهر', time: timings.Dhuhr, active: activePrayer === 'Dhuhr' },
-    { name: 'Asr', arabic: 'عصر', time: timings.Asr, active: activePrayer === 'Asr' },
-    { name: 'Maghrib', arabic: 'مغرب', time: timings.Maghrib, active: activePrayer === 'Maghrib' },
-    { name: 'Isha', arabic: 'عشاء', time: timings.Isha, active: activePrayer === 'Isha' },
+    { name: language === 'Urdu' ? 'فجر' : 'Fajr', sub: language === 'Urdu' ? 'Fajr' : 'فجر', time: formatTime12Hour(timings.Fajr), active: activePrayer === 'Fajr' },
+    { name: language === 'Urdu' ? 'ظہر' : 'Dhuhr', sub: language === 'Urdu' ? 'Dhuhr' : 'ظهر', time: formatTime12Hour(timings.Dhuhr), active: activePrayer === 'Dhuhr' },
+    { name: language === 'Urdu' ? 'عصر' : 'Asr', sub: language === 'Urdu' ? 'Asr' : 'عصر', time: formatTime12Hour(timings.Asr), active: activePrayer === 'Asr' },
+    { name: language === 'Urdu' ? 'مغرب' : 'Maghrib', sub: language === 'Urdu' ? 'Maghrib' : 'مغرب', time: formatTime12Hour(timings.Maghrib), active: activePrayer === 'Maghrib' },
+    { name: language === 'Urdu' ? 'عشاء' : 'Isha', sub: language === 'Urdu' ? 'Isha' : 'عشاء', time: formatTime12Hour(timings.Isha), active: activePrayer === 'Isha' },
   ];
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>{location?.name?.toUpperCase() || "SIALKOT, PK"}</Text>
-        <Text style={styles.subtitle}>Calculation Timetable (Karachi Method)</Text>
+        <Text style={styles.title}>{t(location?.name || "Sialkot, PK").toUpperCase()}</Text>
+        <Text style={styles.subtitle}>{t(calculationMethod?.name || 'University of Islamic Sciences, Karachi')}</Text>
       </View>
 
       {loading ? (
         <View style={styles.loaderContainer}>
           <ActivityIndicator size="large" color={theme.tabIconSelected} />
-          <Text style={[styles.subtitle, { marginTop: 10 }]}>Fetching dynamic prayer matrix...</Text>
+          <Text style={[styles.subtitle, { marginTop: 10 }]}>{t('Fetching dynamic prayer matrix...')}</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
@@ -91,7 +92,7 @@ export default function PrayerScreen() {
             >
               <View style={styles.leftSide}>
                 <Text style={[styles.nameText, item.active && styles.textActive]}>{item.name}</Text>
-                <Text style={styles.arabicText}>{item.arabic}</Text>
+                <Text style={styles.arabicText}>{item.sub}</Text>
               </View>
               <Text style={[styles.timeText, item.active && styles.textActive]}>{item.time}</Text>
             </View>

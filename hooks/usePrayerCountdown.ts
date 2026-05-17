@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Language } from '../constants/translations';
 
-export function usePrayerCountdown(timings: any) {
-  const [countdownStr, setCountdownStr] = useState('00h 00m remaining');
+const prayerUrduMap: Record<string, string> = {
+  Fajr: 'فجر',
+  Dhuhr: 'ظہر',
+  Asr: 'عصر',
+  Maghrib: 'مغرب',
+  Isha: 'عشاء',
+};
+
+export function usePrayerCountdown(timings: any, language: Language = 'English') {
+  const [countdownStr, setCountdownStr] = useState('');
 
   useEffect(() => {
     if (!timings) return;
@@ -37,14 +46,19 @@ export function usePrayerCountdown(timings: any) {
       const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
       const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
 
-      setCountdownStr(`${nextPrayer.name} in ${diffHrs}h ${diffMins}m`);
+      if (language === 'Urdu') {
+        const urduName = prayerUrduMap[nextPrayer.name] || nextPrayer.name;
+        setCountdownStr(`${urduName} میں ${diffHrs} گھنٹے ${diffMins} منٹ باقی`);
+      } else {
+        setCountdownStr(`${nextPrayer.name} in ${diffHrs}h ${diffMins}m`);
+      }
     };
 
     runChronometerInterval();
     const clockId = setInterval(runChronometerInterval, 60000); // Sync every minute safely
 
     return () => clearInterval(clockId);
-  }, [timings]);
+  }, [timings, language]);
 
   return countdownStr;
 }

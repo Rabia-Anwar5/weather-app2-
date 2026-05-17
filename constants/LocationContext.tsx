@@ -2,7 +2,8 @@ import axios from 'axios';
 import * as Location from 'expo-location';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { registerForPushNotificationsAsync, schedulePrayerNotifications } from './notifications'; // NEW IMPORT
-import { DEFAULT_LOCATION, storage, STORAGE_KEYS } from './storage';
+import { CalculationMethod, CALCULATION_METHODS, DEFAULT_LOCATION, storage, STORAGE_KEYS } from './storage';
+import { Language, translate } from './translations';
 
 interface LocationData {
   name: string;
@@ -18,6 +19,14 @@ interface LocationContextType {
   errorMsg: string | null;
   requestLiveLocation: () => Promise<void>;
   updateManualLocation: (lat: number, lon: number, name: string) => Promise<void>;
+  tempUnit: 'C' | 'F';
+  setTempUnit: (unit: 'C' | 'F') => void;
+  formatTemp: (tempCelsius?: number) => string;
+  language: Language;
+  setLanguage: (lang: Language) => void;
+  t: (key: string) => string;
+  calculationMethod: CalculationMethod;
+  setCalculationMethod: (method: CalculationMethod) => void;
 }
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
@@ -28,26 +37,48 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [prayerData, setPrayerData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [tempUnit, setTempUnitState] = useState<'C' | 'F'>('C');
+  const [language, setLanguageState] = useState<Language>('English');
+  const [calculationMethod, setCalculationMethodState] = useState<CalculationMethod>(() => {
+    const saved = storage.getString(STORAGE_KEYS.CALCULATION_METHOD);
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return CALCULATION_METHODS[0];
+  });
 
   useEffect(() => {
     const saved = storage.getString(STORAGE_KEYS.SAVED_LOCATION);
+    let initialLat = DEFAULT_LOCATION.latitude;
+    let initialLon = DEFAULT_LOCATION.longitude;
     if (saved) {
       const parsed = JSON.parse(saved);
       setLocationState(parsed);
-      fetchAllData(parsed.latitude, parsed.longitude);
+      initialLat = parsed.latitude;
+      initialLon = parsed.longitude;
     } else {
       storage.set(STORAGE_KEYS.SAVED_LOCATION, JSON.stringify(DEFAULT_LOCATION));
-      fetchAllData(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude);
+    }
+    fetchAllData(initialLat, initialLon, calculationMethod.id);
+
+    const savedUnit = storage.getString(STORAGE_KEYS.TEMP_UNIT) as 'C' | 'F' | undefined;
+    if (savedUnit === 'C' || savedUnit === 'F') {
+      setTempUnitState(savedUnit);
+    }
+
+    const savedLang = storage.getString(STORAGE_KEYS.LANGUAGE) as Language | undefined;
+    if (savedLang === 'English' || savedLang === 'Urdu') {
+      setLanguageState(savedLang);
     }
   }, []);
 
-  const fetchAllData = async (lat: number, lon: number) => {
+  const fetchAllData = async (lat: number, lon: number, methodId: number = calculationMethod.id) => {
     setLoading(true);
     setErrorMsg(null);
     try {
       const [weatherRes, prayerRes] = await Promise.all([
-        axios.get(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,uv_index`),
-        axios.get(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lon}&method=1`)
+        axios.get(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,uv_index,precipitation&hourly=temperature_2m,weather_code&daily=sunrise,sunset&timezone=auto`),
+        axios.get(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lon}&method=${methodId}`)
       ]);
 
       setWeatherData(weatherRes.data);
@@ -93,7 +124,26 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
 
       setLocationState(updatedLoc);
       storage.set(STORAGE_KEYS.SAVED_LOCATION, JSON.stringify(updatedLoc));
-      await fetchAllData(geoPoint.coords.latitude, geoPoint.coords.longitude);
+
+      // Save to search/location history
+      const liveCity = {
+        name: 'Live Location',
+        country: 'Current GPS Coordinates',
+        latitude: geoPoint.coords.latitude,
+        longitude: geoPoint.coords.longitude,
+      };
+      const cached = storage.getString(STORAGE_KEYS.SEARCH_HISTORY);
+      let history: any[] = [];
+      if (cached) {
+        try { history = JSON.parse(cached); } catch (e) {}
+      }
+      const updatedHistory = [
+        liveCity,
+        ...history.filter(c => c.name !== 'Live Location' && !(c.latitude === liveCity.latitude && c.longitude === liveCity.longitude))
+      ].slice(0, 5);
+      storage.set(STORAGE_KEYS.SEARCH_HISTORY, JSON.stringify(updatedHistory));
+
+      await fetchAllData(geoPoint.coords.latitude, geoPoint.coords.longitude, calculationMethod.id);
     } catch (err) {
       setErrorMsg('Error fetching hardware GPS data.');
     } finally {
@@ -105,11 +155,40 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     const manualLoc = { name, latitude: lat, longitude: lon };
     setLocationState(manualLoc);
     storage.set(STORAGE_KEYS.SAVED_LOCATION, JSON.stringify(manualLoc));
-    await fetchAllData(lat, lon);
+    await fetchAllData(lat, lon, calculationMethod.id);
+  };
+
+  const setTempUnit = (unit: 'C' | 'F') => {
+    setTempUnitState(unit);
+    storage.set(STORAGE_KEYS.TEMP_UNIT, unit);
+  };
+
+  const formatTemp = (tempCelsius?: number) => {
+    if (tempCelsius === undefined || tempCelsius === null) return `--°${tempUnit}`;
+    if (tempUnit === 'F') {
+      const f = Math.round((tempCelsius * 9) / 5 + 32);
+      return `${f}°F`;
+    }
+    return `${Math.round(tempCelsius)}°C`;
+  };
+
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    storage.set(STORAGE_KEYS.LANGUAGE, lang);
+  };
+
+  const setCalculationMethod = (method: CalculationMethod) => {
+    setCalculationMethodState(method);
+    storage.set(STORAGE_KEYS.CALCULATION_METHOD, JSON.stringify(method));
+    fetchAllData(location.latitude, location.longitude, method.id);
+  };
+
+  const t = (key: string) => {
+    return translate(key, language);
   };
 
   return (
-    <LocationContext.Provider value={{ location, weatherData, prayerData, loading, errorMsg, requestLiveLocation, updateManualLocation }}>
+    <LocationContext.Provider value={{ location, weatherData, prayerData, loading, errorMsg, requestLiveLocation, updateManualLocation, tempUnit, setTempUnit, formatTemp, language, setLanguage, t, calculationMethod, setCalculationMethod }}>
       {children}
     </LocationContext.Provider>
   );
