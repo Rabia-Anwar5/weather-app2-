@@ -116,8 +116,30 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         accuracy: Location.Accuracy.Balanced,
       });
 
+      let cityName = 'Current Location';
+      let countryName = '';
+      let adminRegion = undefined;
+
+      try {
+        let geocode = await Location.reverseGeocodeAsync({
+          latitude: geoPoint.coords.latitude,
+          longitude: geoPoint.coords.longitude,
+        });
+
+        if (geocode && geocode.length > 0) {
+          const addr = geocode[0];
+          cityName = addr.city || addr.subregion || addr.district || addr.region || 'Current Location';
+          countryName = addr.country || addr.isoCountryCode || '';
+          adminRegion = addr.region || undefined;
+        }
+      } catch (geocodeErr) {
+        console.warn('Reverse geocoding failed:', geocodeErr);
+      }
+
+      const fullCityName = countryName ? `${cityName}, ${countryName}` : cityName;
+
       const updatedLoc = {
-        name: 'Live Location',
+        name: fullCityName,
         latitude: geoPoint.coords.latitude,
         longitude: geoPoint.coords.longitude,
       };
@@ -127,8 +149,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
 
       // Save to search/location history
       const liveCity = {
-        name: 'Live Location',
-        country: 'Current GPS Coordinates',
+        name: cityName,
+        country: countryName || 'GPS Coordinates',
+        admin1: adminRegion,
         latitude: geoPoint.coords.latitude,
         longitude: geoPoint.coords.longitude,
       };

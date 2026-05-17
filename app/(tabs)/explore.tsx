@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, Modal, SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAppLocation } from '../../constants/LocationContext';
 import { storage, STORAGE_KEYS } from '../../constants/storage';
 import { useTheme } from '../../constants/ThemeContext';
@@ -14,15 +14,23 @@ interface CityResult {
   longitude: number;
 }
 
+type ModalState = {
+  visible: boolean;
+  type: 'clear' | 'select' | 'success' | 'error';
+  city?: CityResult;
+  message?: string;
+};
+
 export default function ExploreScreen() {
   const { theme } = useTheme();
-  const { updateManualLocation, t } = useAppLocation(); 
+  const { location, updateManualLocation, t } = useAppLocation(); 
   
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<CityResult[]>([]);
   const [recentCities, setRecentCities] = useState<CityResult[]>([]); 
   const [searchLoading, setSearchLoading] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [modalState, setModalState] = useState<ModalState>({ visible: false, type: 'select' });
 
   const styles = createStyles(theme);
 
@@ -90,16 +98,45 @@ export default function ExploreScreen() {
       // 3. Reset input forms UI layout parameters
       setSearchQuery('');
       setSearchResults([]);
-      Alert.alert(t('Success'), `${t('Location synced to')} ${fullCityName}!`);
+      setModalState({
+        visible: true,
+        type: 'success',
+        message: `${t('Location synced to')} ${fullCityName}!`,
+      });
     } catch (e) {
       console.error("Sync Error: ", e);
-      Alert.alert("Error", "Could not synchronize new city parameters.");
+      setModalState({
+        visible: true,
+        type: 'error',
+        message: t('Could not synchronize new city parameters.'),
+      });
     }
   };
 
   const clearHistory = () => {
     setRecentCities([]);
     storage.set(STORAGE_KEYS.SEARCH_HISTORY, JSON.stringify([]));
+  };
+
+  const confirmClearHistory = () => {
+    setModalState({ visible: true, type: 'clear' });
+  };
+
+  const confirmSelectCity = (city: CityResult) => {
+    const isAlreadyActive = Math.abs(city.latitude - location.latitude) < 0.001 && Math.abs(city.longitude - location.longitude) < 0.001;
+    if (isAlreadyActive) return;
+    setModalState({ visible: true, type: 'select', city });
+  };
+
+  const handleModalConfirm = () => {
+    if (modalState.type === 'clear') {
+      clearHistory();
+      setModalState({ ...modalState, visible: false });
+    } else if (modalState.type === 'select' && modalState.city) {
+      handleSelectCity(modalState.city);
+    } else {
+      setModalState({ ...modalState, visible: false });
+    }
   };
 
   const isSearching = searchQuery.length > 0;
@@ -151,30 +188,44 @@ export default function ExploreScreen() {
           data={isSearching ? searchResults : recentCities}
           keyExtractor={(item, index) => `${item.latitude}-${item.longitude}-${index}`}
           contentContainerStyle={styles.listContainer}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.cityCard} onPress={() => handleSelectCity(item)} activeOpacity={0.7}>
-              <View style={styles.cityInfoBlock}>
-                <MaterialCommunityIcons 
-                  name={isSearching ? "map-marker-outline" : "history"} 
-                  size={22} 
-                  color={theme.tabIconSelected} 
-                />
-                <View>
-                  <Text style={styles.cityNameText}>{item.name}</Text>
-                  <Text style={styles.citySubText}>
-                    {item.admin1 ? `${item.admin1}, ` : ''}{item.country}
-                  </Text>
+          renderItem={({ item }) => {
+            const isAlreadyActive = Math.abs(item.latitude - location.latitude) < 0.001 && Math.abs(item.longitude - location.longitude) < 0.001;
+            return (
+              <TouchableOpacity 
+                style={[styles.cityCard, isAlreadyActive && { borderColor: theme.tabIconSelected, backgroundColor: theme.cardBg === '#FFFFFF' ? '#F8FAFC' : '#0F172A' }]} 
+                onPress={() => confirmSelectCity(item)} 
+                disabled={isAlreadyActive}
+                activeOpacity={0.7}
+              >
+                <View style={styles.cityInfoBlock}>
+                  <MaterialCommunityIcons 
+                    name={isAlreadyActive ? "check-circle" : (isSearching ? "map-marker-outline" : "history")} 
+                    size={22} 
+                    color={theme.tabIconSelected} 
+                  />
+                  <View>
+                    <Text style={styles.cityNameText}>{item.name}</Text>
+                    <Text style={styles.citySubText}>
+                      {item.admin1 ? `${item.admin1}, ` : ''}{item.country}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color={theme.tabIconDefault} />
-            </TouchableOpacity>
-          )}
+                {isAlreadyActive ? (
+                  <View style={styles.activePill}>
+                    <Text style={styles.activePillText}>{t('Active')}</Text>
+                  </View>
+                ) : (
+                  <MaterialCommunityIcons name="chevron-right" size={20} color={theme.tabIconDefault} />
+                )}
+              </TouchableOpacity>
+            );
+          }}
           ListHeaderComponent={() => {
             if (!isSearching && recentCities.length > 0) {
               return (
                 <View style={styles.historyHeader}>
                   <Text style={styles.historySectionTitle}>{t('RECENT SEARCHES')}</Text>
-                  <TouchableOpacity onPress={clearHistory}>
+                  <TouchableOpacity onPress={confirmClearHistory}>
                     <Text style={styles.clearHistoryBtn}>{t('Clear All')}</Text>
                   </TouchableOpacity>
                 </View>
@@ -197,6 +248,81 @@ export default function ExploreScreen() {
           }}
         />
       )}
+
+      {/* CUSTOM CONFIRMATION MODAL */}
+      <Modal
+        transparent
+        visible={modalState.visible}
+        animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={() => setModalState({ ...modalState, visible: false })}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setModalState({ ...modalState, visible: false })}
+        >
+          <View style={styles.modalContainer} onStartShouldSetResponder={() => true}>
+            <View style={styles.modalIconWrapper}>
+              <View style={[styles.modalIconBg, { 
+                backgroundColor: modalState.type === 'clear' || modalState.type === 'error' ? '#FEE2E2' : (modalState.type === 'success' ? '#D1FAE5' : (theme.cardBg === '#FFFFFF' ? '#EBF8FF' : '#14223A')) 
+              }]}>
+                <MaterialCommunityIcons 
+                  name={modalState.type === 'clear' ? "trash-can-outline" : (modalState.type === 'success' ? "check-decagram" : (modalState.type === 'error' ? "alert-circle-outline" : "map-marker-radius"))} 
+                  size={32} 
+                  color={modalState.type === 'clear' || modalState.type === 'error' ? "#EF4444" : (modalState.type === 'success' ? "#10B981" : theme.tabIconSelected)} 
+                />
+              </View>
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {modalState.type === 'clear' ? t('Clear Search History') : (modalState.type === 'success' ? t('Success!') : (modalState.type === 'error' ? t('Error') : t('Set Active Location')))}
+            </Text>
+            
+            <Text style={styles.modalDescription}>
+              {modalState.type === 'clear' 
+                ? t('Are you sure you want to clear your recent location history? This action cannot be undone.')
+                : (modalState.type === 'success' || modalState.type === 'error' 
+                  ? (modalState.message || '')
+                  : `${t('Are you sure you want to set your active location to')} ${modalState.city ? `${modalState.city.name}, ${modalState.city.country}` : ''}?`)
+              }
+            </Text>
+
+            <View style={styles.modalButtonGroup}>
+              {modalState.type === 'clear' || modalState.type === 'select' ? (
+                <>
+                  <TouchableOpacity 
+                    style={styles.modalBtnCancel} 
+                    onPress={() => setModalState({ ...modalState, visible: false })}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.modalBtnCancelText}>{t('Cancel')}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    style={[styles.modalBtnConfirm, { backgroundColor: modalState.type === 'clear' ? '#EF4444' : theme.tabIconSelected }]} 
+                    onPress={handleModalConfirm}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.modalBtnConfirmText}>
+                      {modalState.type === 'clear' ? t('Clear') : t('Confirm')}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <TouchableOpacity 
+                  style={[styles.modalBtnConfirm, { backgroundColor: modalState.type === 'success' ? '#10B981' : '#EF4444', width: '100%' }]} 
+                  onPress={() => setModalState({ ...modalState, visible: false })}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.modalBtnConfirmText}>{t('Done')}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -227,7 +353,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 8,
-    marginBottom: 12, // Adjusted margin formatting layout alignment
+    marginBottom: 12,
     paddingHorizontal: 4,
   },
   historySectionTitle: {
@@ -255,4 +381,104 @@ const createStyles = (theme: any) => StyleSheet.create({
   cityNameText: { fontSize: 16, fontWeight: '600', color: theme.text },
   citySubText: { fontSize: 12, color: theme.tabIconDefault, marginTop: 2 },
   centeredState: { flex: 0.6, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40, paddingTop: 40 },
+  modalOverlay: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalContainer: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: theme.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: theme.border,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  modalIconWrapper: {
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  modalIconBg: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: theme.text,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  modalDescription: {
+    fontSize: 14,
+    color: theme.tabIconDefault,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 26,
+    paddingHorizontal: 10,
+  },
+  modalButtonGroup: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  modalBtnCancel: {
+    flex: 1,
+    backgroundColor: theme.cardBg === '#FFFFFF' ? '#F1F5F9' : '#1E293B',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: theme.tabIconDefault,
+  },
+  modalBtnConfirm: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  modalBtnConfirmText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  activePill: {
+    backgroundColor: theme.cardBg === '#FFFFFF' ? '#EBF8FF' : '#14223A',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.tabIconSelected,
+  },
+  activePillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.tabIconSelected,
+  },
 });

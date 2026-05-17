@@ -141,6 +141,8 @@ export default function SettingsScreen() {
         transparent
         visible={methodModalVisible}
         animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={() => setMethodModalVisible(false)}
       >
         <TouchableOpacity 
@@ -313,6 +315,8 @@ const createStyles = (theme: AppTheme) => StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
